@@ -18,14 +18,6 @@ set(PROJECT_SOURCES
         main.cpp
         mainwindow.cpp
         mainwindow.h
-
-        ${TS_FILES}
-)
-
-if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
-    qt_add_executable(GraphicEngine
-        MANUAL_FINALIZATION
-        ${PROJECT_SOURCES}
         canvaswidget.h canvaswidget.cpp
         linetool.h linetool.cpp
         selecttool.h selecttool.cpp
@@ -43,6 +35,13 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
         beziershape.h beziershape.cpp
         beziertool.h beziertool.cpp
 
+        ${TS_FILES}
+)
+
+if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
+    qt_add_executable(GraphicEngine
+        MANUAL_FINALIZATION
+        ${PROJECT_SOURCES}
     )
 # Define target properties for Android with Qt 6 as:
 #    set_property(TARGET GraphicEngine APPEND PROPERTY QT_ANDROID_PACKAGE_SOURCE_DIR
@@ -91,4 +90,13 @@ install(TARGETS GraphicEngine
 
 if(QT_VERSION_MAJOR EQUAL 6)
     qt_finalize_executable(GraphicEngine)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(CanvasTests tests/canvas_tests.cpp
+        canvaswidget.cpp drawengine.cpp rasterfillshape.cpp)
+    target_include_directories(CanvasTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(CanvasTests PRIVATE Qt${QT_VERSION_MAJOR}::Widgets)
+    add_test(NAME CanvasTests COMMAND CanvasTests -platform offscreen)
 endif()

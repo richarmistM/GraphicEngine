@@ -241,6 +241,7 @@ void MainWindow::initUI()
         }
 
         selectTool->applyTransformToSelection_params(tx, ty, sx, sy, angle, ref, drawEngine);
+        canvas->update();
     });
 
 }
@@ -272,4 +273,3 @@ void MainWindow::selectSelectTool()
     currentTool = selectTool;
     canvas->setTool(currentTool);
 }
-

@@ -46,39 +46,34 @@
     - 组件: Widgets, LinguistTools
 - **构建工具**: CMake (最低版本 3.16)
 
-**📂 项目结构概览**
+## 项目结构
 
+源码位于仓库根目录。
 
-```text
-GraphicEngine/
-├── Core/                       # 核心架构模块
-│   ├── basetool.h              # 工具基类：定义交互工具的通用接口
-│   ├── canvaswidget.* # 画布组件：显示渲染结果、分发鼠标事件
-│   ├── drawengine.* # 绘图引擎：执行具体的像素绘制算法
-│   └── mainwindow.* # 主窗口：管理 UI、工具栏和工具切换
-├── Shapes/                     # 图元数据模块 (Model)
-│   ├── arcshape.* # 圆弧数据结构
-│   ├── beziershape.* # 贝塞尔曲线数据结构
-│   ├── lineshape.* # 直线数据结构
-│   ├── polygonshape.* # 多边形数据结构
-│   ├── rasterfillshape.* # 光栅填充数据结构
-│   └── shape.h                 # 图元抽象基类
-├── Tools/                      # 交互工具模块 (Controller)
-│   ├── arctool.* # 圆弧绘制工具
-│   ├── beziertool.* # 贝塞尔曲线绘制工具
-│   ├── cliptool.* # 裁剪交互工具
-│   ├── filltool.* # 填充交互工具
-│   ├── linetool.* # 直线绘制工具
-│   ├── polygontool.* # 多边形绘制工具
-│   └── selecttool.* # 选择与编辑工具
-├── CMakeLists.txt              # CMake 构建配置脚本
-├── GraphicEngine_zh_CN.ts      # 中文国际化翻译源文件
-└── main.cpp                    # 程序入口：启动主循环
+| 文件 | 职责 |
+| --- | --- |
+| `main.cpp`、`mainwindow.*` | 程序入口、工具栏和变换面板 |
+| `canvaswidget.*` | 转发鼠标事件，在交互、工具切换及窗口变化时按需重绘 |
+| `drawengine.*` | 管理画布和图元，执行光栅化、裁剪与扫描线填充 |
+| `shape.h`、`*shape.*` | 图元接口及实现，光栅填充按行保存连续区间 |
+| `basetool.h`、`*tool.*` | 绘制、选择、裁剪和填充工具 |
+| `tests/canvas_tests.cpp` | 检查填充结果、尺寸变化、空闲和交互重绘 |
+
+## 编译、测试与运行
+
+需要 CMake 3.16 或更高版本、C++17 编译器和 Qt（Widgets、LinguistTools）。
+已在 Windows、Qt 6.8.0、MinGW 13.1 下验证。使用 Qt Creator 时，打开根目录的
+`CMakeLists.txt` 并选择与 Qt 匹配的桌面套件。移动工程后请使用新的构建目录。
+
+也可以在已配置 Qt 和编译器的终端中运行以下命令。
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel
+cd build
+ctest -C Release --output-on-failure
 ```
-**🚀 编译与运行**
 
-**前置要求**
-
-1.  安装 **Qt** (推荐 Qt 6.x，亦支持 Qt 5.x)。
-2.  安装 **CMake** (>= 3.16)。
-3.  兼容 C++17 的编译器 (GCC, Clang, 或 MSVC)。
+如果 CMake 找不到 Qt，请在第一条命令后追加 `-DCMAKE_PREFIX_PATH="D:/Qt/6.8.0/mingw_64"`，并换成实际安装目录。
+在 Windows 的 MinGW 环境中运行 `GraphicEngine.exe`，多配置生成器的可执行文件通常位于 `Release/`。
+仅构建应用时可在配置阶段指定 `-DBUILD_TESTING=OFF`。

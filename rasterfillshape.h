@@ -5,24 +5,15 @@
 #include <vector>
 #include <QPoint>
 
-/**
- * @brief RasterFillShape
- * 将一次像素级填充的结果（若干像素点集合）作为一个 Shape 持久化保存。
- * draw() 会把这些像素写回 DrawEngine 的画布。
- *
- * 优点：填充效果会随着 engine 的重绘持久化显示，不会在下一次 paintEvent 中丢失。
- */
+// 保存扫描线上的闭区间，避免为大面积填充逐像素存储坐标。
 class RasterFillShape : public Shape
 {
 public:
-    RasterFillShape() = default;
-    explicit RasterFillShape(const std::vector<QPoint>& pts, const QColor &c = Qt::black)
-        : pixels(pts) { color = c; }
+    struct Span { int y, left, right; };
+    std::vector<Span> spans;
 
     void draw(DrawEngine* engine) override;
-    bool contains(const QPoint& pt) const override { return false; }
-
-    std::vector<QPoint> pixels;
+    bool contains(const QPoint&) const override { return false; }
 };
 
 #endif // RASTERFILLSHAPE_H

@@ -31,6 +31,8 @@ public:
     // 低级像素绘制函数，仅在有效范围内设置一个像素颜色
     void setPixel(int x, int y, const QColor& color = Qt::black);
 
+    void fillSpan(int y, int left, int right, const QColor& color);
+
     // 重绘指定图元（Shape）
     void redrawShape(std::shared_ptr<Shape> s);
 

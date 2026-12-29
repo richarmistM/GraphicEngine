@@ -1,6 +1,7 @@
 #include "drawengine.h"
 #include "shape.h"
 
+#include <algorithm>
 #include <stack>
 #include <vector>
 
@@ -56,6 +57,19 @@ void DrawEngine::setPixel(int x, int y, const QColor& color)
         return;
 
     canvas.setPixelColor(x, y, color);                                          // 直接设置像素颜色（Qt 提供的低级接口）
+}
+
+void DrawEngine::fillSpan(int y, int left, int right, const QColor& color)
+{
+    // 窗口可能比填充时更小，只裁剪本次绘制，保留原始区间。
+    if (y < 0 || y >= canvas.height()) return;
+    left = std::max(0, left);
+    right = std::min(canvas.width() - 1, right);
+    if (left > right) return;
+
+    // 画布始终采用 Format_RGB32。
+    auto* row = reinterpret_cast<QRgb*>(canvas.scanLine(y));
+    std::fill(row + left, row + right + 1, color.rgb());
 }
 
 /**
@@ -271,103 +285,52 @@ void DrawEngine::drawStyledPixelAtStep(int x, int y, const QColor& color,
         drawThickPixel(x, y, color, width);
 }
 
-/**
- * @brief DrawEngine::floodFillAddShape
- *
- * 实现要点（扫描线 flood-fill，非递归）：
- * 1. 读取画布上种子点的颜色 targetColor（使用 canvas.pixelColor）
- * 2. 如果 targetColor == fillColor，直接返回 nullptr（不需要填充）
- * 3. 使用 visited 数组记录已处理像素（大小 width*height）
- * 4. 用 stack 保存需要扩展的像素种子（以 x,y 表示）
- * 5. 每次弹出一个种子 (x,y)，往左/右扫描得到 [xl..xr] 区间，标记并把这些像素加入结果像素列表
- * 6. 对区间上下两行，检测未处理且颜色 == targetColor 的子区间，压入 stack 的种子（其起点）
- * 7. 最终把收集到的像素数组放入 RasterFillShape 并返回（调用者会 addShape）
- */
+// 四连通扫描线填充。只读取当前画布，结果由调用者加入场景。
 std::shared_ptr<RasterFillShape> DrawEngine::floodFillAddShape(int sx, int sy, const QColor& fillColor)
 {
-    int w = canvas.width();
-    int h = canvas.height();
+    const int w = canvas.width(), h = canvas.height();
     if (sx < 0 || sy < 0 || sx >= w || sy >= h) return nullptr;
+    const QRgb target = canvas.pixel(sx, sy);
+    if (target == fillColor.rgb()) return nullptr;
 
-    QColor target = canvas.pixelColor(sx, sy);
-    if (target == fillColor) return nullptr; // 无需填充
+    auto rs = std::make_shared<RasterFillShape>();
+    rs->color = fillColor;
+    rs->lineCap = LineCap::Flat;
+    std::vector<unsigned char> visited(size_t(w) * h, 0);
+    auto available = [&](int x, int y) {
+        const auto* row = reinterpret_cast<const QRgb*>(canvas.constScanLine(y));
+        return !visited[size_t(y) * w + x] && row[x] == target;
+    };
 
-    std::vector<unsigned char> visited(w * h, 0);
+    std::stack<QPoint> seeds;
+    seeds.emplace(sx, sy);
+    while (!seeds.empty()) {
+        const QPoint seed = seeds.top();
+        seeds.pop();
+        const int y = seed.y();
+        if (!available(seed.x(), y)) continue;
 
-    auto index = [&](int x, int y) { return y * w + x; };
+        int left = seed.x(), right = seed.x();
+        while (left > 0 && available(left - 1, y)) --left;
+        while (right + 1 < w && available(right + 1, y)) ++right;
+        auto rowStart = visited.begin() + size_t(y) * w;
+        std::fill(rowStart + left, rowStart + right + 1, 1);
+        rs->spans.push_back({y, left, right});
 
-    std::vector<QPoint> filledPixels;
-    filledPixels.reserve(1024); // 预留一点空间，避免频繁 realloc
-
-    std::stack<std::pair<int,int>> st;
-    st.push({sx, sy});
-
-    while (!st.empty())
-    {
-        auto pr = st.top(); st.pop();
-        int x = pr.first;
-        int y = pr.second;
-
-        // 如果已访问或颜色不同则跳过
-        if (x < 0 || x >= w || y < 0 || y >= h) continue;
-        if (visited[index(x,y)]) continue;
-        if (canvas.pixelColor(x,y) != target) continue;
-
-        // 扩展到当前扫描线的最左和最右
-        int xl = x;
-        while (xl - 1 >= 0 && !visited[index(xl-1,y)] && canvas.pixelColor(xl-1,y) == target) xl--;
-        int xr = x;
-        while (xr + 1 < w && !visited[index(xr+1,y)] && canvas.pixelColor(xr+1,y) == target) xr++;
-
-        // 将 [xl..xr] 标记为已访问并加入结果
-        for (int xi = xl; xi <= xr; ++xi)
-        {
-            visited[index(xi,y)] = 1;
-            filledPixels.emplace_back(xi, y);
-        }
-
-        // 检查上一行（y-1）在 [xl..xr] 的子区间
-        if (y - 1 >= 0)
-        {
-            int xi = xl;
-            while (xi <= xr)
-            {
-                // 跳过非目标颜色或已访问
-                while (xi <= xr && (visited[index(xi,y-1)] || canvas.pixelColor(xi,y-1) != target)) xi++;
-                if (xi > xr) break;
-                int segStart = xi;
-                while (xi <= xr && !visited[index(xi,y-1)] && canvas.pixelColor(xi,y-1) == target) xi++;
-                st.push({segStart, y-1});
-            }
-        }
-
-        // 检查下一行（y+1）在 [xl..xr] 的子区间
-        if (y + 1 < h)
-        {
-            int xi = xl;
-            while (xi <= xr)
-            {
-                while (xi <= xr && (visited[index(xi,y+1)] || canvas.pixelColor(xi,y+1) != target)) xi++;
-                if (xi > xr) break;
-                int segStart = xi;
-                while (xi <= xr && !visited[index(xi,y+1)] && canvas.pixelColor(xi,y+1) == target) xi++;
-                st.push({segStart, y+1});
+        // 每个相邻的连续区间只需一个种子。
+        for (int next : {y - 1, y + 1}) {
+            if (next < 0 || next >= h) continue;
+            int x = left;
+            while (x <= right) {
+                while (x <= right && !available(x, next)) ++x;
+                if (x > right) break;
+                seeds.emplace(x, next);
+                while (x <= right && available(x, next)) ++x;
             }
         }
     }
-
-    if (filledPixels.empty()) return nullptr;
-
-    // 创建 RasterFillShape 并返回（调用者负责 addShape）
-    std::shared_ptr<RasterFillShape> rs = std::make_shared<RasterFillShape>(filledPixels, fillColor);
-    // 把 shape 的绘制属性设置合理值（若需要）
-    rs->penWidth = 1;
-    rs->lineStyle = LineStyle::Solid;
-    rs->lineCap = LineCap::Flat;
     return rs;
 }
-
-
 
 // --------------------------- Cohen-Sutherland 定义 ---------------------------
 // Outcode 位掩码
@@ -546,4 +509,3 @@ std::vector<QPoint> DrawEngine::clipPolygonWithRect(const std::vector<QPoint>& p
     }
     return output;
 }
-
