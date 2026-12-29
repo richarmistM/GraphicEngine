@@ -43,7 +43,7 @@
 
 - **编程语言**: C++17
 - **GUI 框架**: Qt 6 (兼容 Qt 5)
-    - 组件: Widgets, LinguistTools
+    - 组件: Widgets
 - **构建工具**: CMake (最低版本 3.16)
 
 ## 项目结构
@@ -61,7 +61,7 @@
 
 ## 编译、测试与运行
 
-需要 CMake 3.16 或更高版本、C++17 编译器和 Qt（Widgets、LinguistTools）。
+需要 CMake 3.16 或更高版本、C++17 编译器和 Qt（Widgets）。
 已在 Windows、Qt 6.8.0、MinGW 13.1 下验证。使用 Qt Creator 时，打开根目录的
 `CMakeLists.txt` 并选择与 Qt 匹配的桌面套件。移动工程后请使用新的构建目录。
 
